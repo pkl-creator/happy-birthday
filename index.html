@@ -89,6 +89,41 @@
     transition:transform .12s linear;
   }
 
+  /* ---------- 章节刻度 ---------- */
+  .rail{
+    position:fixed;right:17px;top:50%;transform:translateY(-50%);
+    display:flex;flex-direction:column;gap:17px;z-index:7;
+    transition:opacity .6s ease;
+  }
+  .rail a{display:flex;align-items:center;gap:9px;justify-content:flex-end;text-decoration:none}
+  .rail .lab{
+    font-family:var(--mono);font-size:8.5px;letter-spacing:.22em;
+    color:rgba(231,236,244,.30);white-space:nowrap;
+    opacity:0;transform:translateX(7px);
+    transition:opacity .4s ease,transform .4s ease,color .4s ease;
+  }
+  .rail a:hover .lab{opacity:1;transform:none}
+  .rail i{
+    width:5px;height:5px;border-radius:50%;background:rgba(231,236,244,.26);
+    transition:background .5s ease,transform .5s ease,box-shadow .5s ease;
+  }
+  .rail a.on .lab{opacity:1;transform:none;color:rgba(238,206,158,.78)}
+  .rail a.on i{
+    background:rgba(240,210,164,.96);transform:scale(1.55);
+    box-shadow:0 0 11px rgba(240,210,164,.55);
+  }
+  @media (max-width:860px){
+    .rail{right:9px;gap:13px}
+    .rail .lab{display:none}
+  }
+  .prog{display:none}
+
+  .egg{
+    margin:18px 0 0;font-family:var(--mono);font-size:11px;letter-spacing:.18em;
+    color:rgba(238,206,158,0);transition:color 1.2s ease;pointer-events:none;
+  }
+  .hero.egg-on .egg{color:rgba(238,206,158,.62)}
+
   /* ---------- 首屏 ---------- */
   .hero{
     position:relative;z-index:3;
@@ -182,19 +217,27 @@
   .chapter.reverse{grid-template-columns:1fr 1fr}
   .chapter.reverse .plate{order:2}
 
-  .plate{width:100%;max-width:480px;justify-self:center}
+  .plate{width:100%;max-width:480px;justify-self:center;will-change:transform;transform:translate3d(0,var(--py,0px),0)}
   .chapter.wide .frame{aspect-ratio:16/9}
   .chapter.wide .frame img{object-fit:contain;object-position:center;background:transparent}
   .chapter.wide .frame .ph{background:none}
-  .chapter.wide .frame::after{box-shadow:none}
+  .chapter.wide .frame::after{box-shadow:inset 0 0 60px rgba(0,0,0,.34)}
   .frame{
     position:relative;aspect-ratio:4/5;overflow:hidden;
     background:transparent;border:1px solid var(--line);
     box-shadow:0 40px 90px -40px rgba(0,0,0,.9);
   }
+  .frame::before{
+    content:"";position:absolute;inset:0;z-index:2;pointer-events:none;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='140' height='140' filter='url(%23g)' opacity='0.55'/></svg>");
+    background-size:140px 140px;opacity:.075;mix-blend-mode:overlay;
+  }
   .frame::after{
-    content:"";position:absolute;inset:0;pointer-events:none;
-    box-shadow:inset 0 0 80px rgba(0,0,0,.55);
+    content:"";position:absolute;inset:0;z-index:3;pointer-events:none;
+    box-shadow:
+      inset 0 0 92px rgba(0,0,0,.62),
+      inset 1.5px 0 0 rgba(255,130,120,.10),
+      inset -1.5px 0 0 rgba(120,170,255,.10);
   }
   .ph{
     position:absolute;inset:0;opacity:0;
@@ -763,6 +806,7 @@ html.intro-lock,html.intro-lock body{overflow:hidden;height:100%}
 
 <div class="hud"><span id="hudtext">12 · 10</span></div>
 <div class="prog" aria-hidden="true"><i id="progbar"></i></div>
+  <nav class="rail" id="rail" aria-label="章节导航"></nav>
 
 <main>
   <section class="hero" id="top">
@@ -772,6 +816,7 @@ html.intro-lock,html.intro-lock body{overflow:hidden;height:100%}
       <h1 class="name" id="name"></h1>
     </div>
     <p class="sub" id="sub"></p>
+    <p class="egg" id="egg">（这行字只有连点三下标题才会出现——你要是看到了，说明你手挺闲。）</p>
     <div class="hint" id="hint"><span class="hline"></span><span>向下</span></div>
   </section>
 
@@ -1078,19 +1123,29 @@ const CONFIG = {
     '110,80,44',    /* 暖褐 */
     '46,94,172'
   ];
+  function mix3(rgb, target, k){
+    const a = rgb.split(',').map(Number), b = target.split(',').map(Number);
+    return Math.round(a[0] + (b[0] - a[0]) * k) + ',' +
+           Math.round(a[1] + (b[1] - a[1]) * k) + ',' +
+           Math.round(a[2] + (b[2] - a[2]) * k);
+  }
   function chromaGrad(time){
     const g = ctx.createLinearGradient(0, -sy, 0, WORLD - sy);
     const n = CHROMA.length, off = (time * 0.0045) % 1;
+    /* 色温：开场偏冷蓝，越往后越暖——2023 蓝 → 2025 褐 */
+    const prog = (typeof window.__prog === 'number') ? window.__prog : 0;
+    const k = Math.min(0.5, Math.abs(prog - 0.45) * 1.15);
+    const tgt = prog < 0.45 ? '96,128,198' : '208,142,96';
     const items = [];
     for (let i = 0; i < n; i++){
       const p = ((i / n) + off) % 1;
       const a = 0.105 + 0.045 * Math.sin((i / n + time * 0.017) * Math.PI * 2);
       items.push([p, CHROMA[i], Math.max(0.045, a)]);
     }
-    items.push([0, CHROMA[0], 0.05], [1, CHROMA[0], 0.05]);
+    items.push([0, mix3(CHROMA[0], tgt, k), 0.05], [1, mix3(CHROMA[0], tgt, k), 0.05]);
     items.sort(function(a, b){ return a[0] - b[0]; });
     for (let i = 0; i < items.length; i++){
-      g.addColorStop(items[i][0], 'rgba(' + items[i][1] + ',' + items[i][2].toFixed(3) + ')');
+      g.addColorStop(items[i][0], 'rgba(' + mix3(items[i][1], tgt, k) + ',' + items[i][2].toFixed(3) + ')');
     }
     return g;
   }
@@ -1747,35 +1802,66 @@ const CONFIG = {
     }, Math.max(1500,(sec||26)*1000));
   }
 
-  var bgmEl = null, bgmFade = null;
-  var bgmEl = null, bgmFade = null;
-  var bgmEl = null, bgmFade = null;
-  var bgmEl = null, bgmFade = null;
-  var bgmEl = null, bgmFade = null;
+  /* 音乐走 WebAudio 解码 + 循环，iOS 上也只播一次的老问题就没有了 */
+  var bgmCtx = null, bgmBuf = null, bgmNode = null, bgmGain = null, bgmLoading = false;
+  function bgmCtxGet(){
+    if(!bgmCtx){
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if(!AC) return null;
+      try{ bgmCtx = new AC(); }catch(e){ return null; }
+    }
+    if(bgmCtx.state === 'suspended'){ try{ bgmCtx.resume(); }catch(e){} }
+    return bgmCtx;
+  }
+  function bgmLoad(){
+    if(bgmBuf || bgmLoading) return;
+    var ctx = bgmCtxGet(); if(!ctx) return;
+    bgmLoading = true;
+    try{
+      var b64 = BGM_SRC.split(',')[1], bin = atob(b64), n = bin.length, u8 = new Uint8Array(n);
+      for(var i = 0; i < n; i++) u8[i] = bin.charCodeAt(i);
+      ctx.decodeAudioData(u8.buffer, function(buf){
+        bgmBuf = buf; bgmLoading = false;
+        if(musicOn) bgmLoop();
+      }, function(){ bgmLoading = false; });
+    }catch(e){ bgmLoading = false; }
+  }
+  function bgmLoop(){
+    var ctx = bgmCtxGet(); if(!ctx || !bgmBuf) return;
+    if(bgmNode){ try{ bgmNode.stop(); }catch(e){} bgmNode = null; }
+    if(!bgmGain){ bgmGain = ctx.createGain(); bgmGain.gain.value = 0; bgmGain.connect(ctx.destination); }
+    bgmNode = ctx.createBufferSource();
+    bgmNode.buffer = bgmBuf; bgmNode.loop = true;
+    bgmNode.connect(bgmGain);
+    try{ bgmNode.start(0); }catch(e){}
+    var g = bgmGain.gain, t = ctx.currentTime;
+    try{
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(Math.max(0.0001, g.value), t);
+      g.linearRampToValueAtTime(0.85, t + 2.4);
+    }catch(e){ g.value = 0.85; }
+  }
   function musicStart(){
     if(musicOn) return;
-    musicOn=true; musicArmed=true;
-    if(!bgmEl){
-      bgmEl = new Audio(BGM_SRC);
-      bgmEl.loop = true; bgmEl.preload = 'auto'; bgmEl.volume = 0;
-    }
-    try{ bgmEl.currentTime = 0; }catch(e){}
-    var p = bgmEl.play(); if(p && p.catch) p.catch(function(){});
-    var v = 0;
-    if(bgmFade) cancelAnimationFrame(bgmFade);
-    (function fade(){
-      v += 0.02;
-      if(bgmEl) bgmEl.volume = Math.min(0.9, v);
-      if(v < 0.9) bgmFade = requestAnimationFrame(fade);
-    })();
+    musicOn = true; musicArmed = true;
+    bgmLoad();
+    if(bgmBuf) bgmLoop();
     muteBtn.classList.remove('off');
     muteBtn.classList.add('show');
   }
 
   function musicStop(){
-    musicOn=false;
-    if(bgmFade){ cancelAnimationFrame(bgmFade); bgmFade=null; }
-    if(bgmEl){ try{ bgmEl.pause(); }catch(e){} }
+    musicOn = false;
+    if(bgmNode && bgmCtx && bgmGain){
+      var t = bgmCtx.currentTime, g = bgmGain.gain;
+      try{
+        g.cancelScheduledValues(t);
+        g.setValueAtTime(Math.max(0.0001, g.value), t);
+        g.linearRampToValueAtTime(0.0001, t + 0.45);
+      }catch(e){}
+      var node = bgmNode; bgmNode = null;
+      setTimeout(function(){ try{ node.stop(); }catch(e){} }, 600);
+    }
   }
 
   function boot(){
@@ -1908,6 +1994,101 @@ const CONFIG = {
     cap.textContent = (tt ? tt.textContent.trim()+'   ·   ' : '') + '轻触关闭';
     box.classList.add('on');
   }, true);
+})();
+</script>
+<script>
+/* ---------- 章节刻度 · 图片视差 · 彩蛋 ---------- */
+(function(){
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var vh = innerHeight;
+
+  /* 刻度：章节 + 终章 */
+  var secs = [].slice.call(document.querySelectorAll('.chapter')).filter(function(el){
+    return !el.classList.contains('is-empty');
+  });
+  secs.forEach(function(el, i){ if(!el.id) el.id = 'ch' + (i + 1); });
+  var fin = document.getElementById('finale');
+  var list = secs.slice();
+  if(fin) list.push(fin);
+
+  var rail = document.getElementById('rail');
+  var names = secs.map(function(el, i){
+    var t = el.querySelector('.tt');
+    return (t && t.textContent.trim()) || ('第 ' + (i + 1) + ' 章');
+  });
+  if(fin) names.push('终章');
+  rail.innerHTML = list.map(function(el, i){
+    return '<a href="#' + el.id + '" data-i="' + i + '"><span class="lab">' +
+           names[i] + '</span><i></i></a>';
+  }).join('');
+  var links = [].slice.call(rail.querySelectorAll('a'));
+  links.forEach(function(a){
+    a.addEventListener('click', function(e){
+      e.preventDefault();
+      var el = list[+a.dataset.i];
+      var smooth = !reduce && !document.hidden;
+      if(el) el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
+    });
+  });
+
+  var plates = [].slice.call(document.querySelectorAll('.chapter:not(.is-empty) .plate'));
+  var ticking = false, cur = -1;
+
+  function frame(){
+    ticking = false;
+    var y = scrollY, h = document.documentElement.scrollHeight - vh;
+    window.__prog = h > 0 ? Math.max(0, Math.min(1, y / h)) : 0;
+
+    /* 当前章节 */
+    var mid = y + vh * 0.5, best = 0, bestD = 1e9;
+    for(var i = 0; i < list.length; i++){
+      var r = list[i].getBoundingClientRect();
+      var c = r.top + y + r.height / 2, d = Math.abs(c - mid);
+      if(d < bestD){ bestD = d; best = i; }
+    }
+    rail.style.opacity = y < vh * 0.55 ? '0' : '1';
+    rail.style.pointerEvents = y < vh * 0.55 ? 'none' : 'auto';
+    if(best !== cur){
+      cur = best;
+      links.forEach(function(a, i){ a.classList.toggle('on', i === best); });
+    }
+
+    /* 视差：离屏幕中心越远，位移越大 */
+    if(!reduce){
+      for(var j = 0; j < plates.length; j++){
+        var b = plates[j].getBoundingClientRect();
+        if(b.bottom < -200 || b.top > vh + 200) continue;
+        var p = (b.top + b.height / 2 - vh / 2) / vh;
+        p = Math.max(-0.7, Math.min(0.7, p));
+        plates[j].style.setProperty('--py', (p * -46).toFixed(1) + 'px');
+      }
+    }
+    requestAnimationFrame(function(){ /* 让滚动惯性也跟得上 */ });
+  }
+  function onScroll(){ if(!ticking){ ticking = true; requestAnimationFrame(frame); } }
+  addEventListener('scroll', onScroll, { passive: true });
+  addEventListener('resize', function(){ vh = innerHeight; onScroll(); });
+  frame();
+
+  /* 彩蛋：连点标题三下 */
+  var name = document.getElementById('name');
+  var hero = document.querySelector('.hero');
+  var hits = [], busy = false;
+  if(name && hero){
+    name.style.cursor = 'default';
+    name.addEventListener('click', function(){
+      var t = Date.now();
+      hits = hits.filter(function(x){ return t - x < 1600; });
+      hits.push(t);
+      if(hits.length < 3 || busy) return;
+      busy = true; hits = [];
+      hero.classList.add('egg-on');
+      for(var i = 0; i < 4; i++){
+        setTimeout(function(){ if(window.__meteorNow) window.__meteorNow(0); }, i * 620);
+      }
+      setTimeout(function(){ busy = false; }, 5000);
+    });
+  }
 })();
 </script>
 </body>
