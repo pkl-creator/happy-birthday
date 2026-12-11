@@ -237,7 +237,7 @@
   .chapter.reverse{grid-template-columns:1fr 1fr}
   .chapter.reverse .plate{order:2}
 
-  .plate{width:100%;max-width:480px;justify-self:center;will-change:transform;transform:translate3d(0,var(--py,0px),0)}
+  .plate{width:100%;max-width:480px;justify-self:center;transform:translate3d(0,var(--py,0px),0)}
   .chapter.wide .frame{aspect-ratio:16/9}
   .chapter.wide .frame img{object-fit:contain;object-position:center;background:transparent}
   .chapter.wide .frame .ph{background:none}
@@ -267,7 +267,7 @@
       radial-gradient(56% 46% at 34% 66%, rgba(118,146,205,.075), transparent 76%),
       radial-gradient(38% 30% at 76% 80%, rgba(214,180,132,.06), transparent 74%),
       radial-gradient(95% 75% at 40% 30%, rgba(30,46,80,.55), transparent 70%),
-      radial-gradient(120% 120% at 50% 46%, #0a1020 0%, #070a13 60%, #05080e 100%);
+      radial-gradient(120% 120% at 50% 46%, #131c31 0%, #0d1424 58%, #0a1120 100%);
   }
   .ph-note{
     position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
@@ -1527,7 +1527,7 @@ const CONFIG = {
   const total = String(CONFIG.chapters.length).padStart(2, '0');
   $('chapters').innerHTML = CONFIG.chapters.map((c, i) => {
     const img = c.src
-      ? '<img src="' + c.src + '" alt="" loading="lazy" ' +
+      ? '<img src="' + c.src + '" alt="" decoding="async" fetchpriority="low" ' +
         (c.pos ? 'style="object-position:' + c.pos + '" ' : '') +
         'onload="this.classList.add(\'ok\');this.parentNode.classList.add(\'loaded\')" onerror="this.remove()">'
       : '';
