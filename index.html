@@ -89,6 +89,27 @@
     transition:transform .12s linear;
   }
 
+  /* ---------- 常驻音乐开关 ---------- */
+  .mute2{
+    position:fixed;right:20px;bottom:22px;z-index:9;
+    width:34px;height:34px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    border:1px solid rgba(231,236,244,.16);
+    background:rgba(8,12,22,.42);
+    -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+    color:rgba(238,206,158,.72);font-family:var(--mono);font-size:13px;
+    cursor:pointer;opacity:0;pointer-events:none;
+    transition:opacity .9s ease,border-color .4s ease,color .4s ease,transform .3s ease;
+  }
+  html.ready .mute2{opacity:1;pointer-events:auto}
+  .mute2:hover{border-color:rgba(238,206,158,.42);transform:scale(1.06)}
+  .mute2.off{color:rgba(231,236,244,.30)}
+  .mute2.off::after{
+    content:"";position:absolute;width:19px;height:1px;
+    background:rgba(231,236,244,.45);transform:rotate(-45deg);
+  }
+  @media (max-width:560px){ .mute2{right:14px;bottom:calc(16px + env(safe-area-inset-bottom))} }
+
   /* ---------- 章节刻度 ---------- */
   .rail{
     position:fixed;right:17px;top:50%;transform:translateY(-50%);
@@ -807,6 +828,7 @@ html.intro-lock,html.intro-lock body{overflow:hidden;height:100%}
 <div class="hud"><span id="hudtext">12 · 10</span></div>
 <div class="prog" aria-hidden="true"><i id="progbar"></i></div>
   <nav class="rail" id="rail" aria-label="章节导航"></nav>
+  <button class="mute2" id="mute2" type="button" aria-label="音乐开关" aria-pressed="true">♪</button>
 
 <main>
   <section class="hero" id="top">
@@ -1864,6 +1886,12 @@ const CONFIG = {
     }
   }
 
+  window.__music = {
+    start: musicStart,
+    stop: musicStop,
+    on: function(){ return musicOn; }
+  };
+
   function boot(){
     document.documentElement.classList.add('intro-lock');
     fit(); idays.textContent=String(daysSince());
@@ -2069,6 +2097,26 @@ const CONFIG = {
   addEventListener('scroll', onScroll, { passive: true });
   addEventListener('resize', function(){ vh = innerHeight; onScroll(); });
   frame();
+
+  /* 音乐开关：进正文后常驻，最后一页也能关/开 */
+  var m2 = document.getElementById('mute2');
+  if(m2 && window.__music){
+    var sync = function(){
+      var on = window.__music.on();
+      m2.classList.toggle('off', !on);
+      m2.setAttribute('aria-pressed', on ? 'true' : 'false');
+    };
+    m2.addEventListener('click', function(e){
+      e.stopPropagation();
+      if(window.__music.on()) window.__music.stop();
+      else window.__music.start();
+      var im = document.getElementById('imute');
+      if(im) im.classList.toggle('off', !window.__music.on());
+      setTimeout(sync, 60);
+    });
+    setInterval(sync, 1200);
+    sync();
+  }
 
   /* 彩蛋：连点标题三下 */
   var name = document.getElementById('name');
