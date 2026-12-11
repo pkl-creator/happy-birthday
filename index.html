@@ -983,7 +983,7 @@ const CONFIG = {
   function resize(){
     /* 只有 4 核及以下的老机器才减粒子；手机只是把画布分辨率压到 1.5 倍 */
     LOWQ = (navigator.hardwareConcurrency || 8) <= 4;
-    DPR = Math.min(window.devicePixelRatio || 1, window.innerWidth <= 900 ? 1.5 : 2);
+    DPR = Math.min(window.devicePixelRatio || 1, window.innerWidth <= 900 ? 1.25 : 2);
     W = window.innerWidth;
     H = window.innerHeight;
     cv.width = Math.round(W * DPR);
@@ -1315,15 +1315,17 @@ const CONFIG = {
   }
 
   function frame(t){
-    /* 环境动画不需要 60 帧：封顶 ~32 帧，滚动时干脆停画，手感优先 */
-    if (t - lastFrame < 30){ requestAnimationFrame(frame); return; }
-    if (t < scrollBusyUntil){ lastFrame = t; requestAnimationFrame(frame); return; }
+    /* 空闲时 32 帧够用；滚动中要跟手，提到 50 帧，只画最便宜的层 */
+    const busy = t < scrollBusyUntil;
+    if (t - lastFrame < (busy ? 20 : 30)){ requestAnimationFrame(frame); return; }
+    /* 只有老机器才在滚动时定格（那种机器画一帧比停一帧还贵） */
+    if (busy && LOWQ){ lastFrame = t; requestAnimationFrame(frame); return; }
     lastFrame = t;
     const time = t / 1000;
     const flow = reduce ? 0 : time * FLOW;   // 正值 = 整片天空缓慢下沉
     /* 雾/渐变/星云/暗尘/噪点这些静态层画进离屏画布，5 帧刷一次，其余帧只贴一张图 */
     if (!bg || bg.width !== cv.width || bg.height !== cv.height){ makeBG(); bgDirty = true; }
-    if (bgDirty || (frameNo++ % 5) === 0) paintBG(time, flow);
+    if (bgDirty || (frameNo++ % (busy ? 10 : 5)) === 0) paintBG(time, flow);
     ctx.clearRect(0, 0, W, H);
     ctx.drawImage(bg, 0, 0, W, H);
     /* 亮星：贴精灵 */
@@ -1404,8 +1406,8 @@ const CONFIG = {
       ctx.globalAlpha = 1;
     }
 
-    /* 微尘 */
-    if (!reduce){
+    /* 微尘：滚动中不画，省下的时间给"跟手" */
+    if (!reduce && !busy){
       ctx.globalCompositeOperation = 'lighter';
       for (let k = 0; k < dust.length; k++){
         const d = dust[k];
@@ -1421,8 +1423,8 @@ const CONFIG = {
       ctx.globalAlpha = 1;
     }
 
-    /* 流星 */
-    if (!reduce && meteors.length){
+    /* 流星：滚动中不画 */
+    if (!reduce && !busy && meteors.length){
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       for (let i = meteors.length - 1; i >= 0; i--){
@@ -1863,6 +1865,7 @@ const CONFIG = {
 
   /* 音乐走 WebAudio 解码 + 循环，iOS 上也只播一次的老问题就没有了 */
   var bgmCtx = null, bgmBuf = null, bgmNode = null, bgmGain = null, bgmLoading = false;
+  var bgmLoopStart = 0, bgmLoopEnd = 0;
   function bgmCtxGet(){
     if(!bgmCtx){
       var AC = window.AudioContext || window.webkitAudioContext;
@@ -1879,6 +1882,15 @@ const CONFIG = {
     try{
       var done = function(buf){
         bgmBuf = buf; bgmLoading = false;
+        /* 掐掉首尾的编码器空档，循环那一刀就听不出来了 */
+        try{
+          var sr = buf.sampleRate, ch = buf.getChannelData(0), lim = Math.min(ch.length - 1, Math.floor(sr * 3));
+          var lo = 0, hi = ch.length - 1;
+          while(lo < lim && Math.abs(ch[lo]) < 0.004) lo++;
+          var backLim = Math.max(lo + 1, ch.length - 1 - Math.floor(sr * 3));
+          while(hi > backLim && Math.abs(ch[hi]) < 0.004) hi--;
+          if(hi - lo > sr * 2){ bgmLoopStart = lo / sr; bgmLoopEnd = hi / sr; }
+        }catch(e){}
         if(musicOn) bgmLoop();
       };
       if(BGM_SRC.slice(0, 5) === 'data:'){
@@ -1893,20 +1905,29 @@ const CONFIG = {
       }
     }catch(e){ bgmLoading = false; }
   }
-  function bgmLoop(){
-    var ctx = bgmCtxGet(); if(!ctx || !bgmBuf) return;
-    if(bgmNode){ try{ bgmNode.stop(); }catch(e){} bgmNode = null; }
-    if(!bgmGain){ bgmGain = ctx.createGain(); bgmGain.gain.value = 0; bgmGain.connect(ctx.destination); }
-    bgmNode = ctx.createBufferSource();
-    bgmNode.buffer = bgmBuf; bgmNode.loop = true;
-    bgmNode.connect(bgmGain);
-    try{ bgmNode.start(0); }catch(e){}
-    var g = bgmGain.gain, t = ctx.currentTime;
+  /* 只调音量，不重建节点：这样关掉再打开，曲子还接着刚才那一下走，不会从头来 */
+  function bgmFade(v, sec){
+    if(!bgmGain || !bgmCtx) return;
+    var t = bgmCtx.currentTime, g = bgmGain.gain;
     try{
       g.cancelScheduledValues(t);
       g.setValueAtTime(Math.max(0.0001, g.value), t);
-      g.linearRampToValueAtTime(0.85, t + 2.4);
-    }catch(e){ g.value = 0.85; }
+      g.linearRampToValueAtTime(v, t + sec);
+    }catch(e){ g.value = v; }
+  }
+  function bgmLoop(){
+    var ctx = bgmCtxGet(); if(!ctx || !bgmBuf) return;
+    if(bgmNode){ bgmFade(0.85, 1.4); return; }   /* 已经在播：抬回音量就行，绝不从头重启 */
+    if(!bgmGain){ bgmGain = ctx.createGain(); bgmGain.gain.value = 0; bgmGain.connect(ctx.destination); }
+    bgmNode = ctx.createBufferSource();
+    bgmNode.buffer = bgmBuf;
+    bgmNode.loop = true;
+    if(bgmLoopEnd > bgmLoopStart){
+      try{ bgmNode.loopStart = bgmLoopStart; bgmNode.loopEnd = bgmLoopEnd; }catch(e){}
+    }
+    bgmNode.connect(bgmGain);
+    try{ bgmNode.start(0, bgmLoopStart); }catch(e){ try{ bgmNode.start(0); }catch(e2){} }
+    bgmFade(0.85, 2.4);
   }
   function musicStart(){
     if(musicOn) return;
@@ -1919,16 +1940,7 @@ const CONFIG = {
 
   function musicStop(){
     musicOn = false;
-    if(bgmNode && bgmCtx && bgmGain){
-      var t = bgmCtx.currentTime, g = bgmGain.gain;
-      try{
-        g.cancelScheduledValues(t);
-        g.setValueAtTime(Math.max(0.0001, g.value), t);
-        g.linearRampToValueAtTime(0.0001, t + 0.45);
-      }catch(e){}
-      var node = bgmNode; bgmNode = null;
-      setTimeout(function(){ try{ node.stop(); }catch(e){} }, 600);
-    }
+    bgmFade(0.0001, 0.35);
   }
 
   window.__music = {
@@ -1936,6 +1948,16 @@ const CONFIG = {
     stop: musicStop,
     on: function(){ return musicOn; }
   };
+
+  /* iOS 切后台、来电会挂起音频上下文：回到页面 / 再点一下就把声音接回来 */
+  function bgmWake(){
+    if(!musicOn || !bgmCtx) return;
+    if(bgmCtx.state === 'suspended' || bgmCtx.state === 'interrupted'){
+      try{ bgmCtx.resume(); }catch(e){}
+    }
+  }
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) bgmWake(); });
+  addEventListener('pointerdown', bgmWake, { passive: true });
 
   function boot(){
     document.documentElement.classList.add('intro-lock');
@@ -1987,7 +2009,8 @@ const CONFIG = {
   }
 
   function end(){
-    musicStop(); muteBtn.classList.remove('show');
+    /* 音乐不停：从开场一直连到终章，中途不重启 */
+    muteBtn.classList.remove('show');
     if(state==='end') return;
     state='end';
     intro.classList.add('gone');
