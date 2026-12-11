@@ -980,8 +980,9 @@ const CONFIG = {
 
   let vig = null, LOWQ = false;
   function resize(){
-    LOWQ = window.innerWidth <= 900 || (navigator.hardwareConcurrency || 8) <= 4;
-    DPR = Math.min(window.devicePixelRatio || 1, LOWQ ? 1.25 : 2);
+    /* 只有 4 核及以下的老机器才减粒子；手机只是把画布分辨率压到 1.5 倍 */
+    LOWQ = (navigator.hardwareConcurrency || 8) <= 4;
+    DPR = Math.min(window.devicePixelRatio || 1, window.innerWidth <= 900 ? 1.5 : 2);
     W = window.innerWidth;
     H = window.innerHeight;
     cv.width = Math.round(W * DPR);
@@ -1001,7 +1002,7 @@ const CONFIG = {
   }
 
   function build(){
-    const n = Math.round((WORLD / H) * (LOWQ ? 110 : 190));
+    const n = Math.round((WORLD / H) * (LOWQ ? 110 : 320));
     stars = new Array(n);
     for (let i = 0; i < n; i++){
       const y = Math.random() * WORLD;
