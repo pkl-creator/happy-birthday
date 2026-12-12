@@ -1322,6 +1322,24 @@ const CONFIG = {
       radial(c.x + Math.sin(time * 0.04 + k) * 20, yy, c.r, '3,5,10', c.a);
     }
 
+    /* 明暗：沿长图起伏，暗处压下去、亮处留出来（跟着贴图一起走） */
+    const gTop = -sy + flow, gBot = WORLD - sy + flow;
+    if (gBot > 0 && gTop < H){
+      const wash = ctx.createLinearGradient(0, gTop, 0, gBot);
+      const stops = [
+        [0.000, 0.52], [0.070, 0.30], [0.150, 0.10], [0.215, 0.00],
+        [0.300, 0.26], [0.385, 0.48], [0.450, 0.54], [0.520, 0.30],
+        [0.585, 0.06], [0.640, 0.00], [0.700, 0.16], [0.770, 0.40],
+        [0.840, 0.50], [0.905, 0.32], [0.960, 0.12], [1.000, 0.27]
+      ];
+      for (let i = 0; i < stops.length; i++){
+        wash.addColorStop(stops[i][0], 'rgba(7,12,28,' + stops[i][1].toFixed(3) + ')');
+      }
+      ctx.fillStyle = wash;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+
     /* 抖动噪点 */
     ctx.globalAlpha = 0.055;
     ctx.fillStyle = nzPat;
@@ -1390,23 +1408,6 @@ const CONFIG = {
       ctx.fillText(f.label, f.x + (lowX - 0.5) * f.s - 2, yy + (lowY - 0.5) * f.s + 24);
 
       ctx.globalAlpha = 1;
-    }
-
-    /* 明暗：沿长图起伏，暗处压下去、亮处留出来（跟着贴图一起走） */
-    const gTop = -sy + flow, gBot = WORLD - sy + flow;
-    if (gBot > 0 && gTop < H){
-      const wash = ctx.createLinearGradient(0, gTop, 0, gBot);
-      const stops = [
-        [0.000, 0.52], [0.070, 0.30], [0.150, 0.10], [0.215, 0.00],
-        [0.300, 0.26], [0.385, 0.48], [0.450, 0.54], [0.520, 0.30],
-        [0.585, 0.06], [0.640, 0.00], [0.700, 0.16], [0.770, 0.40],
-        [0.840, 0.50], [0.905, 0.32], [0.960, 0.12], [1.000, 0.27]
-      ];
-      for (let i = 0; i < stops.length; i++){
-        wash.addColorStop(stops[i][0], 'rgba(7,12,28,' + stops[i][1].toFixed(3) + ')');
-      }
-      ctx.fillStyle = wash;
-      ctx.fillRect(0, 0, W, H);
     }
 
     ctx = real;
